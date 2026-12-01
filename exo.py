@@ -33,7 +33,6 @@ def construct_g(f, t):
 
     for i in range(n):
         for j in range(m):
-                print(i,j)
                 G[i, 2*j] = np.cos(2 * PI * f[j]* t[i])
                 G[i, 2*j +1] = np.sin(2 * PI * f[j] * t[i])
 
@@ -41,12 +40,8 @@ def construct_g(f, t):
 
 
 def main():
-    # frequencies = np.zeros(4)
-    # times = np.zeros(4)
-
-    # G = construct_g(frequencies, times)
-    # print(G)
-    # open('mystery_system.csv', mode='r')
+    d, times, frequencies = get_data('mystery_system.csv')
+    G = construct_g(frequencies, times)
 
 if __name__ == "__main__":
     main()
