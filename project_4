@@ -106,15 +106,28 @@ def solve_ridge_svd(U, S, Vt, d, lam):
 
 def grad_descent(G, d, m_init, lam, learn_rate, max_iter):
   m = m_init
+  loss = []
   for i in range(max_iter):
     grad = G.T @ (G @ m - d) + lam * m
     if not np.all(np.isfinite(grad)):
       print(f"Diverged at iteration {i} (learn_rate={learn_rate})")
       break
     L = (G @ m - d).T @ (G @ m - d)
-    print(L)
+    #print(L)
+    loss.append(L)
     m = m - learn_rate * grad
-  return m
+  return m, loss
+
+def plot_loss(loss):
+  plt.figure(figsize=(8, 4.5))
+  plt.plot(range(len(loss)), loss)
+  plt.xlabel('Iteration')
+  plt.ylabel('Loss')
+  plt.title('Loss vs. Iteration')
+  plt.grid(True, alpha=0.3)
+  plt.tight_layout()
+  plt.show()
+  plt.close()
 
 
 # === MAIN ===
@@ -157,10 +170,9 @@ def main():
   learn_rate = 0.5 * (2 / (sigma_max**2 + lam)) # halved the max possible value
   print(f"Learning rate: {learn_rate}")
   m_init = np.zeros(G.shape[1])
-  m_grad_des = grad_descent(G, d, m_init, lam, learn_rate, max_iter=1000)
-  print(f"Minimum value of m using gradient descent: {m_grad_des}")
-
-  # plot loss as a function of the steps
+  m_grad_des, loss = grad_descent(G, d, m_init, lam, learn_rate, max_iter=1000)
+  #print(f"Minimum value of m using gradient descent: {m_grad_des}")
+  plot_loss(loss)
 
 if __name__ == '__main__':
   main()
