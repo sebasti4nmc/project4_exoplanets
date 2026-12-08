@@ -26,7 +26,7 @@ plt.title('Radial velocity of target star')
 plt.legend()
 plt.grid(True, alpha=0.3)
 plt.tight_layout()
-plt.show()
+plt.savefig('figures/least_sqaures_fit.png')
 
 # === Part B ===
 from matplotlib.cbook import file_requires_unicode
