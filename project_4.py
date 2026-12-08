@@ -159,7 +159,7 @@ def main():
   U, S, Vt, cond_num, sigma_max, sigma_min = calculate_cond_num(G)
   print(f"Condition number: {cond_num}")
 
-  lam = 0.1 # temporary -- need to make a function to find a better lambda
+  lam = 0.0000001 # temporary -- need to make a function to find a better lambda
 
   m_lam = solve_ridge(G, d) # this is definitely not what i thought
   #print(f"Minimum value of m: {m_lam}")
