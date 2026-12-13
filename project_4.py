@@ -129,6 +129,104 @@ def plot_loss(loss):
   plt.show()
   plt.close()
 
+# === Part F ===
+
+def lasso_lambda_max(G, d):
+  # smallest lambda for which the lasso solution is exactly zero
+  g = G.T @ d
+  return np.max(np.hypot(g[0::2], g[1::2]))
+
+def soft_threshold_groups(z, thresh):
+  # shrink each (a_j, b_j) pair toward zero by `thresh` in length
+  pairs = z.reshape(-1, 2)
+  norms = np.hypot(pairs[:, 0], pairs[:, 1])
+  scale = np.zeros_like(norms)
+  nonzero = norms > 0
+  scale[nonzero] = np.maximum(0.0, 1.0 - thresh / norms[nonzero])
+  return (pairs * scale[:, None]).reshape(-1)
+
+def solve_lasso(G, d, lam, sigma_max, m_init=None, max_iter=5000, tol=1e-8):
+  eta = 1.0 / sigma_max**2          # sigma_max is the largest singular value of G
+  m = np.zeros(G.shape[1]) if m_init is None else m_init.copy()
+  loss = []
+  for i in range(max_iter):
+    resid = G @ m - d
+    amps = np.hypot(m[0::2], m[1::2])
+    loss.append(0.5 * resid @ resid + lam * np.sum(amps))   # Eq. (8)
+
+    z = m - eta * (G.T @ resid)                              # gradient step
+    m_new = soft_threshold_groups(z, eta * lam)              # shrink, Eq. (9)
+
+    if np.linalg.norm(m_new - m) <= tol * max(1.0, np.linalg.norm(m)):
+      m = m_new
+      break
+    m = m_new
+  return m, loss
+
+def amplitudes_from_m(m):
+  return np.hypot(m[0::2], m[1::2])
+
+## Sweep and validate different lambda values
+
+def validate_lasso(G, d, fracs, n_splits=10, test_frac=0.2, seed=0,
+                   max_iter=5000, tol=1e-8):
+  rng = np.random.default_rng(seed)
+  N = len(d)
+  n_test = int(round(test_frac * N))
+
+  lam_max = lasso_lambda_max(G, d)          # from the full data set
+  lambdas = fracs * lam_max                 # same absolute grid for every split
+  order = np.argsort(lambdas)[::-1]         # large -> small for warm starts
+
+  train_err = np.zeros((n_splits, len(lambdas)))
+  test_err = np.zeros((n_splits, len(lambdas)))
+  n_nonzero = np.zeros((n_splits, len(lambdas)))
+
+  for s in range(n_splits):
+    idx = rng.permutation(N)
+    te, tr = idx[:n_test], idx[n_test:]
+    Gtr, dtr = G[tr], d[tr]
+    Gte, dte = G[te], d[te]
+
+    sigma_max_tr = np.linalg.norm(Gtr, 2)   # largest singular value of the training matrix
+    m = np.zeros(G.shape[1])                # warm start, carried from larger lambda
+
+    for k in order:
+      m, _ = solve_lasso(Gtr, dtr, lambdas[k], sigma_max_tr,
+                         m_init=m, max_iter=max_iter, tol=tol)
+      train_err[s, k] = np.sqrt(np.mean((Gtr @ m - dtr)**2))
+      test_err[s, k] = np.sqrt(np.mean((Gte @ m - dte)**2))
+      n_nonzero[s, k] = np.count_nonzero(amplitudes_from_m(m))
+
+  return (lambdas, lam_max,
+          train_err.mean(0), test_err.mean(0), test_err.std(0),
+          n_nonzero.mean(0))
+
+def plot_validation(lambdas, train_mean, test_mean, test_std, sigma=None,
+                    ridge_best=None, title='Lasso validation'):
+  best = np.argmin(test_mean)
+  plt.figure(figsize=(8, 4.5))
+  plt.plot(lambdas, train_mean, 'o-', label='training rms')
+  plt.errorbar(lambdas, test_mean, yerr=test_std, fmt='s-', capsize=3,
+               label='held-out rms')
+  plt.axvline(lambdas[best], color='r', linestyle='--',
+              label=f'best $\\lambda$ = {lambdas[best]:.3g}')
+  if sigma is not None:
+    plt.axhline(sigma, color='gray', linestyle=':', label=f'$\\sigma$ = {sigma}')
+  if ridge_best is not None:
+    plt.axhline(ridge_best, color='green', linestyle='-.',
+                label=f'best ridge held-out = {ridge_best:.2f}')
+  plt.xscale('log')
+  plt.xlabel(r'$\lambda$')
+  plt.ylabel('rms error [m/s]')
+  plt.title(title)
+  plt.grid(True, alpha=0.3)
+  plt.legend()
+  plt.tight_layout()
+  plt.show()
+  plt.close()
+  return best
+
 
 # === MAIN ===
 
@@ -170,9 +268,26 @@ def main():
   learn_rate = 0.5 * (2 / (sigma_max**2 + lam)) # halved the max possible value
   print(f"Learning rate: {learn_rate}")
   m_init = np.zeros(G.shape[1])
-  m_grad_des, loss = grad_descent(G, d, m_init, lam, learn_rate, max_iter=1000)
+  m_grad_des, loss_ridge = grad_descent(G, d, m_init, lam, learn_rate, max_iter=1000)
   #print(f"Minimum value of m using gradient descent: {m_grad_des}")
-  plot_loss(loss)
+  plot_loss(loss_ridge)
+
+  # SWEEP LAMBDA VALUES
+  fracs = np.logspace(np.log10(0.05), np.log10(0.6), 15)
+  lambdas, lam_max, tr_err, te_err, te_std, nnz = validate_lasso(G, d, fracs, n_splits=10)
+  best = plot_validation(lambdas, tr_err, te_err, te_std, sigma=2.5) 
+  lam_lasso = lambdas[best]
+  print(f"Best lasso lambda = {lam_lasso:.4g} ({lam_lasso/lam_max:.2f} lam_max)")
+  print(f"Best held-out rms = {te_err[best]:.3f} m/s")
+       # This reveals a range of lambda values from 0.15-0.25, rather than a single "best" lambda
+
+  lam_max = lasso_lambda_max(G, d)
+  lam_lasso = 0.25 * lam_max  # Choose lambda roughly in the middle of our range
+  m_lasso, loss_lasso = solve_lasso(G, d, lam_lasso, sigma_max)
+  amps_lasso = amplitudes_from_m(m_lasso)
+  amplitude_spectrum(freqs, amps_lasso, amps_lasso.max())
+  plot_loss(loss_lasso)
+  print("nonzero frequencies:", np.count_nonzero(amps_lasso))
 
 if __name__ == '__main__':
   main()
