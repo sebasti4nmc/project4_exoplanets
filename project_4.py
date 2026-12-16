@@ -275,13 +275,13 @@ def main():
   amplitude_spectrum(freqs, amps_ridge, amps_ridge.max())
 
   # SWEEP LAMBDA VALUES
-  # fracs = np.logspace(np.log10(0.05), np.log10(0.6), 15)
-  # lambdas, lam_max, tr_err, te_err, te_std, nnz = validate_lasso(G, d, fracs, n_splits=10)
-  # best = plot_validation(lambdas, tr_err, te_err, te_std, sigma=2.5) 
-  # lam_lasso = lambdas[best]
-  # print(f"Best lasso lambda = {lam_lasso:.4g} ({lam_lasso/lam_max:.2f} lam_max)")
-  # print(f"Best held-out rms = {te_err[best]:.3f} m/s")
-  #      # This reveals a range of lambda values from 0.15-0.25, rather than a single "best" lambda
+  fracs = np.logspace(np.log10(0.05), np.log10(0.6), 15)
+  lambdas, lam_max, tr_err, te_err, te_std, nnz = validate_lasso(G, d, fracs, n_splits=10)
+  best = plot_validation(lambdas, tr_err, te_err, te_std, sigma=2.5) 
+  lam_lasso = lambdas[best]
+  print(f"Best lasso lambda = {lam_lasso:.4g} ({lam_lasso/lam_max:.2f} lam_max)")
+  print(f"Best held-out rms = {te_err[best]:.3f} m/s")
+       # This reveals a range of lambda values from 0.15-0.25, rather than a single "best" lambda
 
   # lam_max = lasso_lambda_max(G, d)
   # lam_lasso = 0.25 * lam_max  # Choose lambda roughly in the middle of our range
